@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("BlockCocCocService")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+184663a3fdcc966fa98f2deeaaf42ff0b3dcce06")]
 [assembly: System.Reflection.AssemblyProductAttribute("BlockCocCocService")]
 [assembly: System.Reflection.AssemblyTitleAttribute("BlockCocCocService")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

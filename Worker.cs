@@ -1,6 +1,5 @@
 using System;
 using System.Diagnostics;
-using System.Management;
 using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 using System.Threading.Tasks;
@@ -12,8 +11,6 @@ namespace BlockCocCocWorker
     public class Worker : BackgroundService
     {
         private readonly ILogger<Worker> _logger;
-        private ManagementEventWatcher? _watcher;
-        private CancellationToken _stoppingToken;
 
         public Worker(ILogger<Worker> logger)
         {
@@ -22,25 +19,14 @@ namespace BlockCocCocWorker
 
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
-            _stoppingToken = stoppingToken;
-
+            _logger.LogInformation("Process sweep started. Processes will be checked every five minutes.");
             try
             {
-                var query = new WqlEventQuery("SELECT * FROM Win32_ProcessStartTrace");
-                _watcher = new ManagementEventWatcher(query);
-                _watcher.EventArrived += OnProcessStarted;
-                _watcher.Start();
-
-                _logger.LogInformation("Process watcher started.");
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Failed to start process watcher.");
-            }
-
-            try
-            {
-                await Task.Delay(Timeout.InfiniteTimeSpan, stoppingToken);
+                while (!stoppingToken.IsCancellationRequested)
+                {
+                    SweepProcesses();
+                    await Task.Delay(TimeSpan.FromMinutes(5), stoppingToken);
+                }
             }
             catch (OperationCanceledException)
             {
@@ -48,38 +34,34 @@ namespace BlockCocCocWorker
             }
         }
 
-        private async void OnProcessStarted(object sender, EventArrivedEventArgs e)
+        private void SweepProcesses()
         {
-            try
+            foreach (var process in Process.GetProcesses())
             {
-                int pid = Convert.ToInt32(e.NewEvent.Properties["ProcessID"].Value);
-                await Task.Delay(300, _stoppingToken);
+                using (process)
+                {
+                    try
+                    {
+                        string? exePath = process.MainModule?.FileName;
+                        if (string.IsNullOrEmpty(exePath) || !IsBlockedPublisher(exePath))
+                            continue;
 
-                using var process = Process.GetProcessById(pid);
-                string? exePath = process.MainModule?.FileName;
-                if (string.IsNullOrEmpty(exePath))
-                    return;
-
-                if (!IsBlockedPublisher(exePath))
-                    return;
-
-                process.Kill(true);
-                _logger.LogWarning("Blocked browser: {path}", exePath);
-            }
-            catch (OperationCanceledException)
-            {
-            }
-            catch (ArgumentException)
-            {
-                // The process exited before it could be inspected.
-            }
-            catch (InvalidOperationException)
-            {
-                // The process exited or its handle is no longer available.
-            }
-            catch (System.ComponentModel.Win32Exception ex)
-            {
-                _logger.LogDebug(ex, "Unable to inspect or terminate a started process.");
+                        process.Kill(true);
+                        _logger.LogWarning("Blocked browser: {path}", exePath);
+                    }
+                    catch (ArgumentException)
+                    {
+                        // The process exited before it could be inspected.
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        // The process exited or its handle is no longer available.
+                    }
+                    catch (System.ComponentModel.Win32Exception ex)
+                    {
+                        _logger.LogDebug(ex, "Unable to inspect or terminate a process.");
+                    }
+                }
             }
         }
 
@@ -101,17 +83,6 @@ namespace BlockCocCocWorker
             {
                 return false;
             }
-        }
-
-        public override Task StopAsync(CancellationToken cancellationToken)
-        {
-            if (_watcher != null)
-                _watcher.EventArrived -= OnProcessStarted;
-            _watcher?.Stop();
-            _watcher?.Dispose();
-            _watcher = null;
-            _logger.LogInformation("Worker stopped.");
-            return base.StopAsync(cancellationToken);
         }
     }
 }
